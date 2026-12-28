@@ -5,7 +5,7 @@ export function friendlyDate(at: number, now = Date.now()): string {
   const today = new Date(now);
   const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const days = Math.round((midnight(today) - midnight(date)) / DAY);
-  const time = date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  const time = timeOfDay(at);
   if (days === 0) return `Today, ${time}`;
   if (days === 1) return `Yesterday, ${time}`;
   return date.toLocaleDateString(undefined, {
@@ -14,6 +14,31 @@ export function friendlyDate(at: number, now = Date.now()): string {
     ...(date.getFullYear() !== today.getFullYear() && { year: 'numeric' }),
   });
 }
+
+/** The date at the top of a page, such as "Monday, December 28". */
+export function dateline(at: number, now = Date.now()): string {
+  const date = new Date(at);
+  return date.toLocaleDateString(undefined, {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    ...(date.getFullYear() !== new Date(now).getFullYear() && { year: 'numeric' }),
+  });
+}
+
+export function monthName(at: number, now = Date.now()): string {
+  const date = new Date(at);
+  return date.toLocaleDateString(undefined, {
+    month: 'long',
+    ...(date.getFullYear() !== new Date(now).getFullYear() && { year: 'numeric' }),
+  });
+}
+
+export const weekday = (at: number) =>
+  new Date(at).toLocaleDateString(undefined, { weekday: 'short' });
+
+export const timeOfDay = (at: number) =>
+  new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
 /** Local calendar date as YYYY-MM-DD. */
 export function isoDay(at: number): string {

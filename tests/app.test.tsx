@@ -20,7 +20,7 @@ it('goes from Home to typing in one tap, and keeps what was written', async () =
   expect(document.activeElement).toBe(page());
   fireEvent.change(page(), { target: { value: 'A quiet thought' } });
   await click('Back');
-  await click('Continue “A quiet thought”');
+  await click(/^Pick up where you left off/);
   expect(page().value).toBe('A quiet thought');
   expect(document.activeElement).toBe(page());
 });
@@ -39,7 +39,7 @@ it('hides, shows and saves a prompt', async () => {
   await click('Write with a prompt');
   await click(/^Curiosity/);
   const text = (await screen.findByLabelText('Prompt')).querySelector('p')!.textContent!;
-  await click('Hide');
+  await click('Hide the prompt');
   expect(screen.queryByText(text)).toBeNull();
   await click('Prompt');
   screen.getByText(text);
@@ -52,20 +52,40 @@ it('starts a timer from Home and goes straight to writing', async () => {
   await click('Writing timer');
   await click('3 minutes');
   expect(document.activeElement).toBe(page());
+  await click('Show time left');
   expect(screen.getByRole('timer').textContent).toBe('3:00');
 });
 
-it('deletes only after confirming', async () => {
+it('goes back to an earlier prompt, and can undo removing one', async () => {
+  render(<App />);
+  await click('Write with a prompt');
+  await click(/^Curiosity/);
+  const shown = () => screen.queryByLabelText('Prompt')?.textContent;
+  const first = shown();
+  await click('Another prompt');
+  expect(shown()).not.toBe(first);
+  await click('Previous prompt');
+  expect(shown()).toBe(first);
+  fireEvent.change(page(), { target: { value: 'Zippers' } });
+  await click('More');
+  await click('Remove the prompt');
+  expect(shown()).toBeUndefined();
+  await click('Undo');
+  expect(shown()).toBe(first);
+});
+
+it('deletes from inside an entry, and can undo it', async () => {
   render(<App />);
   await click('Start writing');
   fireEvent.change(page(), { target: { value: 'Temporary' } });
   await click('Back');
   await click('My entries');
-  await click('Delete “Temporary”');
-  await click('Keep it');
-  expect(await listEntries()).toHaveLength(1);
-  await click('Delete “Temporary”');
-  await click('Delete');
+  await click(/Temporary/);
+  await click('More');
+  await click('Delete this entry');
   await screen.findByText(/Nothing here yet/);
   expect(await listEntries()).toEqual([]);
+  await click('Undo');
+  await button(/Temporary/);
+  expect((await listEntries())[0].content).toBe('Temporary');
 });

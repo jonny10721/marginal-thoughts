@@ -1,14 +1,36 @@
-import { ArrowLeft, Pause, Play, Timer as TimerIcon, X } from 'lucide-react';
-import { useEffect, useReducer, useRef, useState, type RefObject } from 'react';
+import {
+  ArrowLeft,
+  Ellipsis,
+  Pause,
+  Play,
+  RefreshCw,
+  Timer as TimerIcon,
+  Undo2,
+  X,
+} from 'lucide-react';
+import {
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import { flushSync } from 'react-dom';
 import { TimerDialog } from '../components/TimerDialog';
 import { IconButton, Modal, PrimaryButton, QuietButton, TextButton } from '../components/ui';
 import { usePinToVisibleTop } from '../hooks/usePinToVisibleTop';
 import type { WritingTimer } from '../hooks/useWritingTimer';
-import { friendlyDate } from '../lib/dates';
+import { dateline, timeOfDay } from '../lib/dates';
 import { isBlank, promptFields } from '../lib/entry';
 import type { EntrySession } from '../lib/entrySession';
-import { formatRemaining, remaining } from '../lib/timer';
-import type { Prompt } from '../types';
+import { formatRemaining, fractionLeft, remaining } from '../lib/timer';
+import type { Entry, Prompt } from '../types';
+
+type EntryPrompt = Pick<Entry, 'promptId' | 'promptText' | 'promptCategoryId'>;
+
+const UNDO_FOR = 8000;
 
 // Tapping a control in the header shouldn't close the phone's keyboard.
 const keepKeyboard = { onMouseDown: (e: React.MouseEvent) => e.preventDefault() };
@@ -22,6 +44,7 @@ export function WritingScreen({
   onStay,
   onLeaveAnyway,
   onAnotherPrompt,
+  onDelete,
 }: {
   session: EntrySession;
   pageRef: RefObject<HTMLTextAreaElement | null>;
@@ -31,9 +54,16 @@ export function WritingScreen({
   onStay: () => void;
   onLeaveAnyway: () => void;
   onAnotherPrompt: (categoryId: string | null) => Prompt;
+  /** Rejects if the entry couldn't be deleted. */
+  onDelete: () => Promise<void>;
 }) {
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [promptOpen, setPromptOpen] = useState(true);
+  const [earlierPrompts, setEarlierPrompts] = useState<EntryPrompt[]>([]);
+  const [removedPrompt, setRemovedPrompt] = useState<EntryPrompt | null>(null);
+  const [titleOpen, setTitleOpen] = useState(session.entry.title !== null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const [choosingTime, setChoosingTime] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
   const headerRef = useRef<HTMLElement>(null);
@@ -56,8 +86,18 @@ export function WritingScreen({
     };
   }, [session]);
 
-  const focusPage = () => pageRef.current?.focus();
+  useEffect(() => {
+    if (!removedPrompt) return;
+    const timeout = setTimeout(() => setRemovedPrompt(null), UNDO_FOR);
+    return () => clearTimeout(timeout);
+  }, [removedPrompt]);
+
+  const focusPage = () => pageRef.current?.focus({ preventScroll: true });
   const hasPrompt = entry.promptText !== null;
+  const { promptId, promptText, promptCategoryId } = entry;
+  const prompt: EntryPrompt = { promptId, promptText, promptCategoryId };
+  // Shown until it is written on, so changing the prompt never changes an answer's question.
+  const canSwap = hasPrompt && promptOpen && isBlank(entry);
 
   return (
     <main className="sheet flex flex-col">
@@ -86,17 +126,61 @@ export function WritingScreen({
             </TextButton>
           )}
           <TimerControls timer={timer} onOpen={() => setChoosingTime(true)} />
-        </div>
-        {timer.timer?.status === 'done' && (
-          <div
-            role="status"
-            className="absolute inset-x-3 top-full flex items-center rounded-[3px] bg-paper-deep py-1 pl-4 text-[15px]"
+          <IconButton
+            label="More"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(!menuOpen)}
+            {...keepKeyboard}
           >
-            <p className="grow py-1.5">Your time is up. You can keep writing if you’d like.</p>
-            <IconButton label="Close this message" onClick={timer.clear} {...keepKeyboard}>
-              <X size={18} strokeWidth={1.5} aria-hidden />
-            </IconButton>
-          </div>
+            <Ellipsis size={20} strokeWidth={1.5} aria-hidden />
+          </IconButton>
+        </div>
+        <TimerLine timer={timer} />
+        {menuOpen && (
+          <Menu onClose={() => setMenuOpen(false)}>
+            {!titleOpen && (
+              <MenuItem
+                onClick={() => {
+                  // At once, so iOS still counts the tap when the title is focused.
+                  flushSync(() => {
+                    setMenuOpen(false);
+                    setTitleOpen(true);
+                  });
+                  window.scrollTo(0, 0);
+                  titleRef.current?.focus({ preventScroll: true });
+                }}
+              >
+                Add a title
+              </MenuItem>
+            )}
+            {hasPrompt && (
+              <MenuItem
+                onClick={() => {
+                  setMenuOpen(false);
+                  setRemovedPrompt(prompt);
+                  session.update(promptFields(null));
+                }}
+              >
+                Remove the prompt
+              </MenuItem>
+            )}
+            <MenuItem
+              className="text-danger!"
+              disabled={!session.isStored}
+              onClick={() => {
+                setMenuOpen(false);
+                setDeleteFailed(false);
+                onDelete().catch(() => setDeleteFailed(true));
+              }}
+            >
+              Delete this entry
+            </MenuItem>
+          </Menu>
+        )}
+        {deleteFailed && (
+          <p role="alert" className="mx-3 mb-2 text-[15px] text-danger">
+            It couldn’t be deleted just now, so it’s still here.
+          </p>
         )}
         {status === 'error' && (
           <div role="alert" className="mx-3 mb-2 border-l-2 border-danger bg-surface px-4 py-2">
@@ -114,49 +198,98 @@ export function WritingScreen({
         )}
       </header>
 
+      <div className="flex min-h-10 items-center">
+        <p className="grow font-serif text-[15px] text-muted italic">{dateline(entry.createdAt)}</p>
+        {canSwap && earlierPrompts.length > 0 && (
+          <IconButton
+            label="Previous prompt"
+            className="-my-1"
+            onClick={() => {
+              session.update(earlierPrompts.at(-1)!);
+              setEarlierPrompts(earlierPrompts.slice(0, -1));
+            }}
+            {...keepKeyboard}
+          >
+            <Undo2 size={18} strokeWidth={1.5} aria-hidden />
+          </IconButton>
+        )}
+        {canSwap && (
+          <IconButton
+            label="Another prompt"
+            className="-my-1"
+            onClick={() => {
+              setEarlierPrompts([...earlierPrompts, prompt]);
+              session.update(promptFields(onAnotherPrompt(promptCategoryId)));
+            }}
+            {...keepKeyboard}
+          >
+            <RefreshCw size={17} strokeWidth={1.5} aria-hidden />
+          </IconButton>
+        )}
+        {hasPrompt && promptOpen && (
+          <IconButton
+            label="Hide the prompt"
+            className="-my-1 -mr-3"
+            onClick={() => setPromptOpen(false)}
+            {...keepKeyboard}
+          >
+            <X size={18} strokeWidth={1.5} aria-hidden />
+          </IconButton>
+        )}
+      </div>
+
       {hasPrompt && promptOpen && (
-        <section aria-label="Prompt" className="mt-3 border-b border-line pb-2">
-          <p className="font-serif text-xl leading-snug text-ink-soft italic">{entry.promptText}</p>
-          <div className="mt-1 flex gap-6">
-            {isBlank(entry) ? (
-              <TextButton
-                onClick={() =>
-                  session.update(promptFields(onAnotherPrompt(entry.promptCategoryId)))
-                }
-                {...keepKeyboard}
-              >
-                Another prompt
-              </TextButton>
-            ) : (
-              <TextButton onClick={() => session.update(promptFields(null))} {...keepKeyboard}>
-                Remove
-              </TextButton>
-            )}
-            <TextButton onClick={() => setPromptOpen(false)} {...keepKeyboard}>
-              Hide
-            </TextButton>
-          </div>
+        <section aria-label="Prompt" className="mt-1 mb-2">
+          <p className="font-serif text-[19px] leading-snug text-ink-soft italic">{promptText}</p>
         </section>
       )}
+      {!hasPrompt && removedPrompt && (
+        <p role="status" className="flex items-center gap-4 text-[15px] text-ink-soft">
+          Prompt removed
+          <TextButton
+            onClick={() => {
+              session.update(removedPrompt);
+              setRemovedPrompt(null);
+              setPromptOpen(true);
+            }}
+            {...keepKeyboard}
+          >
+            Undo
+          </TextButton>
+        </p>
+      )}
 
-      <input
-        ref={titleRef}
-        aria-label="Title (optional)"
-        placeholder="Title, if you want one"
-        value={entry.title ?? ''}
-        maxLength={200}
-        enterKeyHint="next"
-        onChange={(e) => session.update({ title: e.target.value || null })}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            focusPage();
-          }
+      {titleOpen && (
+        <input
+          ref={titleRef}
+          aria-label="Title (optional)"
+          placeholder="Title"
+          value={entry.title ?? ''}
+          maxLength={200}
+          enterKeyHint="next"
+          onChange={(e) => session.update({ title: e.target.value || null })}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              focusPage();
+            }
+          }}
+          className="writing mt-1 w-full bg-transparent py-1.5 font-serif text-[17px] font-semibold placeholder:font-normal placeholder:text-muted"
+        />
+      )}
+
+      {/* The writing box is only as tall as its text, because iOS scrolls a taller
+          one up behind the keyboard. The paper below it still takes a tap. */}
+      <div
+        className="grow-page cursor-text font-serif text-[19px] leading-[1.7]"
+        onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}
+        onClick={(e) => {
+          const page = pageRef.current;
+          if (e.target !== e.currentTarget || !page) return;
+          page.focus({ preventScroll: true });
+          page.setSelectionRange(page.value.length, page.value.length);
         }}
-        className="writing mt-4 w-full bg-transparent py-1.5 font-serif text-[17px] font-semibold placeholder:font-normal placeholder:text-muted"
-      />
-
-      <div className="grow-page font-serif text-[19px] leading-[1.7]">
+      >
         <div aria-hidden className="py-2">
           {entry.content + '\n\n\n'}
         </div>
@@ -172,7 +305,7 @@ export function WritingScreen({
       </div>
 
       {session.isStored && (
-        <p className="pt-4 text-[13px] text-muted">{friendlyDate(entry.createdAt)}</p>
+        <p className="pt-4 text-[13px] text-muted">Started at {timeOfDay(entry.createdAt)}</p>
       )}
 
       {choosingTime && (
@@ -206,7 +339,20 @@ export function WritingScreen({
 }
 
 function TimerControls({ timer: t, onOpen }: { timer: WritingTimer; onOpen: () => void }) {
-  if (!t.timer || t.timer.status === 'done') {
+  const [open, setOpen] = useState(false);
+  if (t.timer?.status === 'done') {
+    return (
+      <div className="flex items-center">
+        <p role="status" className="font-serif text-[15px] text-ink-soft italic">
+          Time’s up
+        </p>
+        <IconButton label="Close this message" onClick={t.clear} {...keepKeyboard}>
+          <X size={18} strokeWidth={1.5} aria-hidden />
+        </IconButton>
+      </div>
+    );
+  }
+  if (!t.timer) {
     return (
       <IconButton label="Set a writing timer" onClick={onOpen} {...keepKeyboard}>
         <TimerIcon size={20} strokeWidth={1.5} aria-hidden />
@@ -215,22 +361,79 @@ function TimerControls({ timer: t, onOpen }: { timer: WritingTimer; onOpen: () =
   }
   const paused = t.timer.status === 'paused';
   const Icon = paused ? Play : Pause;
+  const left = formatRemaining(remaining(t.timer, t.now));
   return (
     <div className="flex items-center text-ink-soft">
-      <span role="timer" className="pr-1 text-[15px] tabular-nums">
-        {formatRemaining(remaining(t.timer, t.now))}
-      </span>
-      <IconButton
-        label={paused ? 'Resume timer' : 'Pause timer'}
-        onClick={t.togglePause}
-        {...keepKeyboard}
-      >
-        <Icon size={18} strokeWidth={1.5} aria-hidden />
-      </IconButton>
-      <IconButton label="Cancel timer" onClick={t.clear} {...keepKeyboard}>
-        <X size={18} strokeWidth={1.5} aria-hidden />
-      </IconButton>
+      {(open || paused) && (
+        <>
+          <span role="timer" className="pr-1 text-[15px] tabular-nums">
+            {left}
+          </span>
+          <IconButton
+            label={paused ? 'Resume timer' : 'Pause timer'}
+            onClick={t.togglePause}
+            {...keepKeyboard}
+          >
+            <Icon size={18} strokeWidth={1.5} aria-hidden />
+          </IconButton>
+          <IconButton label="Cancel timer" onClick={t.clear} {...keepKeyboard}>
+            <X size={18} strokeWidth={1.5} aria-hidden />
+          </IconButton>
+        </>
+      )}
+      {!paused && (
+        <IconButton
+          label={open ? 'Hide time left' : 'Show time left'}
+          aria-expanded={open}
+          className="text-accent"
+          onClick={() => setOpen(!open)}
+          {...keepKeyboard}
+        >
+          <TimerIcon size={20} strokeWidth={1.5} aria-hidden />
+        </IconButton>
+      )}
     </div>
+  );
+}
+
+/** Shortens as time passes, so the time left can be felt without reading a clock. */
+function TimerLine({ timer: t }: { timer: WritingTimer }) {
+  if (!t.timer || t.timer.status === 'done') return null;
+  return (
+    <div aria-hidden className="absolute inset-x-3 bottom-0 h-0.5 bg-line">
+      <div
+        className="h-full origin-left bg-accent transition-transform duration-300 ease-linear"
+        style={{ transform: `scaleX(${fractionLeft(t.timer, t.now)})` }}
+      />
+    </div>
+  );
+}
+
+function Menu({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+  return (
+    <>
+      {/* Catches a tap anywhere else. */}
+      <div className="fixed inset-x-0 top-0 h-[200vh]" onClick={onClose} {...keepKeyboard} />
+      <div className="menu absolute top-full right-3 z-10 flex min-w-52 flex-col rounded-md border border-line bg-surface py-1">
+        {children}
+      </div>
+    </>
+  );
+}
+
+function MenuItem({ className, ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      type="button"
+      className={`min-h-12 px-5 text-left text-ink active:bg-paper-deep disabled:opacity-40 ${className ?? ''}`}
+      {...keepKeyboard}
+      {...props}
+    />
   );
 }
 

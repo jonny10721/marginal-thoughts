@@ -24,8 +24,9 @@
   --muted: #777064;
   --line: #ded8cc;
   --accent: #596b50;
-  --accent-hover: #485840;
-  --on-accent: #fbf9f4;
+  --button: #596b50;
+  --button-hover: #485840;
+  --on-button: #fbf9f4;
   --danger: #9b5148;
 }
 :root[data-theme='dark'] {
@@ -38,8 +39,9 @@
   --muted: #978e7f;
   --line: #3d3830;
   --accent: #a7b99a;
-  --accent-hover: #b8c8ac;
-  --on-accent: #1f1c18;
+  --button: #46573f;
+  --button-hover: #526549;
+  --on-button: #f1ecdf;
   --danger: #e09a8e;
 }
 
@@ -52,8 +54,9 @@
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-accent: var(--accent);
-  --color-accent-hover: var(--accent-hover);
-  --color-on-accent: var(--on-accent);
+  --color-button: var(--button);
+  --color-button-hover: var(--button-hover);
+  --color-on-button: var(--on-button);
   --color-danger: var(--danger);
   --font-serif: 'Lora Variable', Georgia, 'Times New Roman', serif;
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -90,6 +93,7 @@
 
 /* The ruled margin that every page hangs from. */
 .sheet {
+  --margin: max(1.25rem, env(safe-area-inset-left));
   position: relative;
   min-height: 100dvh;
   max-width: 44rem;
@@ -97,14 +101,19 @@
   padding-top: env(safe-area-inset-top);
   padding-right: max(1.5rem, env(safe-area-inset-right));
   padding-bottom: calc(env(safe-area-inset-bottom) + 1.5rem);
-  padding-left: calc(max(1.25rem, env(safe-area-inset-left)) + 1.25rem);
+  padding-left: calc(var(--margin) + 1.25rem);
+}
+/* A margin wide enough to write a date in. */
+.sheet-dated {
+  --margin: calc(max(1.25rem, env(safe-area-inset-left)) + 2.5rem);
+  padding-left: calc(var(--margin) + 0.875rem);
 }
 .sheet::before {
   content: '';
   position: absolute;
   top: 0;
   bottom: 0;
-  left: max(1.25rem, env(safe-area-inset-left));
+  left: var(--margin);
   width: 1px;
   background: var(--accent);
   opacity: 0.4;
@@ -115,6 +124,7 @@
 .grow-page {
   flex: 1;
   display: grid;
+  align-content: start;
 }
 .grow-page > * {
   grid-area: 1 / 1;
@@ -126,8 +136,31 @@
   visibility: hidden;
 }
 
+/* The page's contents fade in. The paper and its margin line stay put. */
+.sheet > * {
+  animation: appear 160ms ease-out;
+}
+dialog[open],
+.menu {
+  animation: appear 140ms ease-out;
+}
 dialog::backdrop {
   background: rgb(20 17 13 / 0.45);
+  animation: appear 140ms ease-out;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Only while the light and dark colors change over. */
+.theme-fade,
+.theme-fade * {
+  transition:
+    background-color 600ms,
+    border-color 600ms,
+    color 600ms !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
