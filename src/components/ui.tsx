@@ -10,7 +10,7 @@ export function PrimaryButton({ className, ...props }: ButtonProps) {
     <button
       type="button"
       className={cx(
-        'min-h-12 rounded-[3px] bg-accent px-5 text-on-accent transition-colors hover:bg-accent-hover active:bg-accent-hover',
+        'min-h-12 rounded-[3px] bg-button px-5 text-on-button transition-colors hover:bg-button-hover active:bg-button-hover',
         className,
       )}
       {...props}
@@ -60,10 +60,33 @@ export function IconButton({ label, className, ...props }: ButtonProps & { label
   );
 }
 
-export function PageHeader({ title, onBack }: { title: string; onBack: () => void }) {
+/** Offers a way back from something just done. It stays out of the way of the page. */
+export function UndoNote({ text, onUndo }: { text: string; onUndo: () => void }) {
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-6 pb-[calc(env(safe-area-inset-bottom)+4.5rem)]">
+      <div
+        role="status"
+        className="menu pointer-events-auto flex items-center gap-4 rounded-[3px] border border-line bg-surface py-0.5 pr-4 pl-4 text-[15px]"
+      >
+        {text}
+        <TextButton onClick={onUndo}>Undo</TextButton>
+      </div>
+    </div>
+  );
+}
+
+export function PageHeader({
+  title,
+  onBack,
+  backClassName = '-ml-3',
+}: {
+  title: string;
+  onBack: () => void;
+  backClassName?: string;
+}) {
   return (
     <header className="pt-3 pb-6">
-      <IconButton label="Back" onClick={onBack} className="-ml-3">
+      <IconButton label="Back" onClick={onBack} className={backClassName}>
         <ArrowLeft size={20} strokeWidth={1.5} aria-hidden />
       </IconButton>
       <h1 className="mt-3 font-serif text-[32px] leading-tight">{title}</h1>

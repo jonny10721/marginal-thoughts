@@ -37,6 +37,18 @@ describe('EntrySession', () => {
     expect(saved.get(session.entry.id)!.content.length).toBeGreaterThanOrEqual(5);
   });
 
+  it('stays deleted when a save was still waiting', async () => {
+    const { session, saved } = setup(true);
+    session.update({ content: 'After' });
+    void session.flush();
+    session.update({ content: 'Later' });
+    expect((await session.discard()).content).toBe('Later');
+    session.secure();
+    expect(await session.finish()).toBe(true);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(saved.size).toBe(0);
+  });
+
   it('includes typing that happens while a save is under way', async () => {
     const { session, saved, store } = setup();
     let release!: () => void;

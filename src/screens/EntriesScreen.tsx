@@ -1,16 +1,7 @@
-import { Trash2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
-import {
-  IconButton,
-  Modal,
-  PageHeader,
-  PrimaryButton,
-  QuietButton,
-  TextButton,
-} from '../components/ui';
-import { deleteEntry, listEntries } from '../db/entries';
-import { clearStash } from '../db/recovery';
-import { friendlyDate } from '../lib/dates';
+import { PageHeader, PrimaryButton, TextButton } from '../components/ui';
+import { listEntries } from '../db/entries';
+import { dateline, isoDay, monthName, weekday } from '../lib/dates';
 import { displayTitle, matches, preview } from '../lib/entry';
 import type { Entry } from '../types';
 
@@ -31,8 +22,6 @@ export function EntriesScreen({
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [search, setSearch] = useState(place.current.search);
-  const [deleting, setDeleting] = useState<Entry | null>(null);
-  const [deleteFailed, setDeleteFailed] = useState(false);
 
   const load = () => {
     setFailed(false);
@@ -47,21 +36,9 @@ export function EntriesScreen({
 
   const shown = entries?.filter((e) => matches(e, search));
 
-  const confirmDelete = async () => {
-    const { id } = deleting!;
-    try {
-      await deleteEntry(id);
-      clearStash(id);
-      setEntries((all) => all!.filter((e) => e.id !== id));
-      setDeleting(null);
-    } catch {
-      setDeleteFailed(true);
-    }
-  };
-
   return (
-    <main className="sheet">
-      <PageHeader title="My entries" onBack={onBack} />
+    <main className="sheet sheet-dated">
+      <PageHeader title="My entries" onBack={onBack} backClassName="-ml-[3.625rem]" />
 
       {failed && (
         <div role="alert">
@@ -95,60 +72,66 @@ export function EntriesScreen({
           {shown!.length === 0 && (
             <p className="py-6 text-ink-soft">No entries mention “{search.trim()}”.</p>
           )}
-          <ul className="divide-y divide-line">
-            {shown!.map((entry) => (
-              <li key={entry.id} className="flex items-start gap-1">
-                <button
-                  type="button"
-                  className="min-w-0 grow py-4 text-left active:bg-paper-deep"
-                  onClick={() => {
-                    place.current.scrollY = window.scrollY;
-                    onOpen(entry);
-                  }}
-                >
-                  <span className="block truncate font-serif text-lg">{displayTitle(entry)}</span>
-                  {preview(entry) && (
-                    <span className="mt-0.5 line-clamp-2 text-[15px] leading-relaxed text-ink-soft">
-                      {preview(entry)}
-                    </span>
-                  )}
-                  <span className="mt-1.5 block text-[13px] text-muted">
-                    {friendlyDate(entry.createdAt)}
-                  </span>
-                </button>
-                <IconButton
-                  label={`Delete “${displayTitle(entry)}”`}
-                  className="mt-3 -mr-3 text-muted"
-                  onClick={() => {
-                    setDeleteFailed(false);
-                    setDeleting(entry);
-                  }}
-                >
-                  <Trash2 size={17} strokeWidth={1.5} aria-hidden />
-                </IconButton>
-              </li>
-            ))}
-          </ul>
+          {byMonth(shown!).map(({ month, entries }) => (
+            <section key={month} className="pt-5">
+              <h2 className="font-serif text-[17px] text-ink-soft italic">{month}</h2>
+              <ul>
+                {entries.map((entry, i) => (
+                  <li key={entry.id} className="relative min-h-14">
+                    {/* The day is written once, beside its first entry. */}
+                    {(i === 0 || isoDay(entries[i - 1].createdAt) !== isoDay(entry.createdAt)) && (
+                      <div
+                        aria-hidden
+                        className="pointer-events-none absolute top-2.5 right-[calc(100%+1.375rem)] text-right"
+                      >
+                        <div className="font-serif text-[22px] leading-tight text-ink-soft">
+                          {new Date(entry.createdAt).getDate()}
+                        </div>
+                        <div className="text-[12px] text-muted">{weekday(entry.createdAt)}</div>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      className="block w-full py-3 text-left active:bg-paper-deep"
+                      onClick={() => {
+                        place.current.scrollY = window.scrollY;
+                        onOpen(entry);
+                      }}
+                    >
+                      <span className="sr-only">{dateline(entry.createdAt)}. </span>
+                      <span className="line-clamp-2 font-serif text-[19px] leading-snug [overflow-wrap:anywhere]">
+                        {displayTitle(entry)}
+                      </span>
+                      {entry.promptText && (
+                        <span className="mt-1 line-clamp-2 font-serif text-[15px] leading-snug text-muted italic">
+                          {entry.promptText}
+                        </span>
+                      )}
+                      {preview(entry) && (
+                        <span className="mt-1 line-clamp-2 text-[15px] leading-relaxed text-ink-soft [overflow-wrap:anywhere]">
+                          {preview(entry)}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
         </>
-      )}
-
-      {deleting && (
-        <Modal title="Delete this entry?" onClose={() => setDeleting(null)}>
-          <p className="mb-5 text-[15px] leading-relaxed text-ink-soft">
-            {deleteFailed
-              ? 'It couldn’t be deleted just now, so it’s still here.'
-              : `“${displayTitle(deleting)}” will be gone for good.`}
-          </p>
-          <div className="flex flex-col gap-2">
-            <QuietButton autoFocus onClick={() => setDeleting(null)}>
-              Keep it
-            </QuietButton>
-            <QuietButton className="text-danger!" onClick={() => void confirmDelete()}>
-              {deleteFailed ? 'Try again' : 'Delete'}
-            </QuietButton>
-          </div>
-        </Modal>
       )}
     </main>
   );
+}
+
+/** Expects newest first, and keeps that order. */
+function byMonth(entries: Entry[]) {
+  const months: { month: string; entries: Entry[] }[] = [];
+  for (const entry of entries) {
+    const month = monthName(entry.createdAt);
+    const last = months.at(-1);
+    if (last?.month === month) last.entries.push(entry);
+    else months.push({ month, entries: [entry] });
+  }
+  return months;
 }

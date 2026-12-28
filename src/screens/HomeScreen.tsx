@@ -2,7 +2,7 @@ import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { IconButton, PrimaryButton, QuietButton, TextButton } from '../components/ui';
 import { latestEntrySince } from '../db/entries';
-import { displayTitle } from '../lib/entry';
+import { opening } from '../lib/entry';
 import { shouldSuggestInstall } from '../lib/platform';
 import type { Entry } from '../types';
 
@@ -28,7 +28,7 @@ export function HomeScreen(props: {
   return (
     <main className="sheet flex flex-col">
       <InstallNote />
-      <div className="flex grow flex-col justify-center py-10">
+      <div className="flex grow flex-col justify-center py-6">
         <h1 className="font-serif text-[clamp(2.75rem,13vw,4.25rem)] leading-[1.02] tracking-[-0.02em]">
           Marginal
           <br />
@@ -36,29 +36,33 @@ export function HomeScreen(props: {
         </h1>
         <p className="mt-4 font-serif text-lg text-ink-soft italic">A little room to think.</p>
 
-        <div className="mt-12 flex max-w-sm flex-col gap-3">
+        <div className="mt-10 flex max-w-sm flex-col gap-3">
           <PrimaryButton className="min-h-[76px] font-serif text-2xl" onClick={props.onStart}>
             Start writing
           </PrimaryButton>
           <QuietButton onClick={props.onPrompt}>Write with a prompt</QuietButton>
-          {/* Keeps its height, so nothing moves under a thumb when the link appears. */}
-          <div className="h-11">
+          {/* Keeps its height, so nothing moves under a thumb when it appears. */}
+          <div className="h-[4.75rem]">
             {recent && (
-              <TextButton
-                className="max-w-full truncate"
+              <button
+                type="button"
+                className="w-full pt-2.5 text-left active:opacity-70"
                 onClick={() => props.onContinue(recent)}
               >
-                Continue “{displayTitle(recent)}”
-              </TextButton>
+                <span className="block text-[13px] text-muted">Pick up where you left off</span>
+                <span className="mt-0.5 line-clamp-2 font-serif text-[17px] leading-snug italic">
+                  {opening(recent)}
+                </span>
+              </button>
             )}
           </div>
         </div>
       </div>
 
       <nav className="flex flex-wrap gap-x-6" aria-label="More">
-        <TextButton onClick={props.onEntries}>My entries</TextButton>
-        <TextButton onClick={props.onTimer}>Writing timer</TextButton>
-        <TextButton onClick={props.onSettings}>Settings</TextButton>
+        <TextButton className="no-underline!" onClick={props.onEntries}>My entries</TextButton>
+        <TextButton className="no-underline!" onClick={props.onTimer}>Writing timer</TextButton>
+        <TextButton className="no-underline!" onClick={props.onSettings}>Settings</TextButton>
         {props.onUpdate && (
           <TextButton onClick={props.onUpdate}>Update to the new version</TextButton>
         )}

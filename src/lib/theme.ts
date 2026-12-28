@@ -36,7 +36,13 @@ export function storeTheme(choice: ThemeChoice) {
 export function applyTheme(choice: ThemeChoice) {
   const systemDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
   const dark = isDark(choice, systemDark, new Date().getHours());
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const root = document.documentElement;
+  const next = dark ? 'dark' : 'light';
+  if (root.dataset.theme && root.dataset.theme !== next) {
+    root.classList.add('theme-fade');
+    setTimeout(() => root.classList.remove('theme-fade'), 700);
+  }
+  root.dataset.theme = next;
   document
     .querySelector('meta[name=theme-color]')
     ?.setAttribute('content', dark ? '#1F1C18' : '#F7F4ED');

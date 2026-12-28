@@ -2,6 +2,7 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { Entry } from '../types';
 
 export type SettingsRecord = {
+  /** Every prompt shown since its category last started over, newest first. */
   recentPromptIds: string[];
   lastBackupAt: number | null;
 };

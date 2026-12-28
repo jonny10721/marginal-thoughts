@@ -1,27 +1,29 @@
 import { PROMPTS } from '../data/prompts';
 import type { Prompt } from '../types';
 
-/** Below the smallest category's size, so a category always has something fresh. */
-export const RECENT_LIMIT = 40;
-
-/** Random, but skips recently shown prompts while the category has others. */
-export function pickPrompt(
+/**
+ * Picks a random prompt that hasn't been shown yet, and returns the updated
+ * list of shown ids, newest first. Once a whole category has been shown, only
+ * that category starts over.
+ */
+export function drawPrompt(
   categoryId: string | null,
-  recentIds: string[],
+  shownIds: string[],
   prompts: Prompt[] = PROMPTS,
   random: () => number = Math.random,
-): Prompt {
+): { prompt: Prompt; shownIds: string[] } {
   const inCategory = prompts.filter((p) => p.categoryId === categoryId);
   // An old entry can name a category that has since been removed.
   const pool = inCategory.length ? inCategory : prompts;
-  const fresh = pool.filter((p) => !recentIds.includes(p.id));
-  // With everything seen recently, only rule out the last one shown.
-  const last = recentIds[0];
-  const others = pool.filter((p) => p.id !== last);
-  const from = fresh.length ? fresh : others.length ? others : pool;
-  return from[Math.floor(random() * from.length)];
-}
-
-export function rememberPrompt(recentIds: string[], id: string): string[] {
-  return [id, ...recentIds.filter((r) => r !== id)].slice(0, RECENT_LIMIT);
+  const shown = new Set(shownIds);
+  let from = pool.filter((p) => !shown.has(p.id));
+  let kept = shownIds;
+  if (!from.length) {
+    const ids = new Set(pool.map((p) => p.id));
+    const last = shownIds.find((id) => ids.has(id));
+    kept = shownIds.filter((id) => !ids.has(id));
+    from = pool.length > 1 ? pool.filter((p) => p.id !== last) : pool;
+  }
+  const prompt = from[Math.floor(random() * from.length)];
+  return { prompt, shownIds: [prompt.id, ...kept] };
 }

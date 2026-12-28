@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CATEGORIES } from '../src/data/promptCategories';
 import { PROMPTS } from '../src/data/prompts';
-import { displayTitle, newEntry, preview } from '../src/lib/entry';
-import { pickPrompt, RECENT_LIMIT, rememberPrompt } from '../src/lib/promptSelection';
+import { displayTitle, matches, newEntry, preview } from '../src/lib/entry';
+import { drawPrompt } from '../src/lib/promptSelection';
 import { isDark } from '../src/lib/theme';
 import { formatRemaining, remaining, startTimer, tick, togglePause } from '../src/lib/timer';
 
@@ -53,30 +53,54 @@ describe('titles', () => {
     expect(title).toMatch(/wandering…$/);
     expect(title.length).toBeLessThanOrEqual(61);
   });
+
+  it('starts the preview where a long first line was cut', () => {
+    const long = 'The kettle takes four minutes and I have never once just stood there with it';
+    const entry = { ...newEntry(), content: long };
+    expect(`${displayTitle(entry).slice(0, -1)} ${preview(entry)}`).toBe(long);
+  });
+
+  it('prefers a short opening sentence to a cut line', () => {
+    const entry = {
+      ...newEntry(),
+      content: 'I would defend that soup in court. It isn’t an argument, it’s a loyalty.',
+    };
+    expect(displayTitle(entry)).toBe('I would defend that soup in court.');
+    expect(preview(entry)).toBe('It isn’t an argument, it’s a loyalty.');
+  });
+
+  it('finds an entry by its prompt', () => {
+    const entry = { ...newEntry({ id: 'x', categoryId: 'y', text: 'Is luck real?' }), content: 'No' };
+    expect(matches(entry, 'luck')).toBe(true);
+    expect(matches(entry, 'soup')).toBe(false);
+  });
 });
 
 describe('prompts', () => {
-  it('has more in every category than it remembers, with no repeats or strays', () => {
+  it('has prompts in every category, with no repeats or strays', () => {
     for (const c of CATEGORIES)
-      expect(PROMPTS.filter((p) => p.categoryId === c.id).length).toBeGreaterThan(RECENT_LIMIT);
+      expect(PROMPTS.filter((p) => p.categoryId === c.id).length).toBeGreaterThan(1);
     const known = new Set(CATEGORIES.map((c) => c.id));
     expect(PROMPTS.filter((p) => !known.has(p.categoryId))).toEqual([]);
     expect(new Set(PROMPTS.map((p) => p.text)).size).toBe(PROMPTS.length);
   });
 
   it('still offers a prompt when the category no longer exists', () => {
-    expect(PROMPTS).toContain(pickPrompt('society', []));
+    expect(PROMPTS).toContain(drawPrompt('society', []).prompt);
   });
 
-  it('never repeats back to back, and stays in the category', () => {
-    let recent: string[] = [];
-    let last = '';
-    for (let i = 0; i < 50; i++) {
-      const prompt = pickPrompt('faith', recent);
-      expect(prompt.categoryId).toBe('faith');
-      expect(prompt.id).not.toBe(last);
-      last = prompt.id;
-      recent = rememberPrompt(recent, last);
+  it('shows a whole category before repeating, and only then starts it over', () => {
+    const size = PROMPTS.filter((p) => p.categoryId === 'faith').length;
+    let shown = ['gratitude-1'];
+    const seen: string[] = [];
+    for (let i = 0; i < size + 1; i++) {
+      const drawn = drawPrompt('faith', shown);
+      expect(drawn.prompt.categoryId).toBe('faith');
+      seen.push(drawn.prompt.id);
+      shown = drawn.shownIds;
     }
+    expect(new Set(seen.slice(0, size)).size).toBe(size);
+    expect(seen[size]).not.toBe(seen[size - 1]);
+    expect(shown).toEqual([seen[size], 'gratitude-1']);
   });
 });

@@ -2,6 +2,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
+import { launchImages } from './launchImages.ts';
 
 export default defineConfig({
   // Relative URLs work at the domain root and under any GitHub Pages
@@ -10,6 +11,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    launchImages(),
     VitePWA({
       // An update waits until the user asks for it. Reloading by itself could
       // interrupt someone in the middle of a sentence.
@@ -32,6 +34,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,woff2,png}'],
+        // iOS fetches the one it needs when the app is added to the Home Screen.
+        globIgnores: ['launch/**'],
         navigateFallback: 'index.html',
       },
     }),

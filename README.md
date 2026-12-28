@@ -31,6 +31,7 @@ npm run preview    # serve the production build
 - `src/lib` holds plain logic. `entrySession.ts` is autosave, `backup.ts` is export and import.
 - `src/db` is the only code that touches storage. Schema changes go in the `upgrade` steps in `database.ts`.
 - `src/data` holds the prompt library and its categories.
+- `launchImages.ts` draws the images iOS shows while the app opens. A phone with a new screen size needs a line there.
 - Timestamps are Unix milliseconds.
 
 ## Deploy

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { TimerDialog } from '../components/TimerDialog';
+import { UndoNote } from '../components/ui';
 import { deleteEntry, getEntry, putEntry } from '../db/entries';
 import { clearStash, recoverDraft, stashDraft } from '../db/recovery';
 import { getSetting, setSetting } from '../db/settings';
@@ -9,7 +10,7 @@ import { useTheme } from '../hooks/useTheme';
 import { useWritingTimer } from '../hooks/useWritingTimer';
 import { newEntry } from '../lib/entry';
 import { EntrySession } from '../lib/entrySession';
-import { pickPrompt, rememberPrompt } from '../lib/promptSelection';
+import { drawPrompt } from '../lib/promptSelection';
 import { EntriesScreen, type EntriesPlace } from '../screens/EntriesScreen';
 import { HomeScreen } from '../screens/HomeScreen';
 import { PromptCategoriesScreen } from '../screens/PromptCategoriesScreen';
@@ -40,6 +41,8 @@ async function routeFromHash(): Promise<Route> {
   return { name: 'home' };
 }
 
+const UNDO_FOR = 10_000;
+
 /** How many of our own pages are behind this one, so Back never leaves the app. */
 const depth = () => (history.state as { depth?: number } | null)?.depth ?? 0;
 
@@ -47,7 +50,10 @@ export function App() {
   const [route, setRoute] = useState<Route | null>(null);
   const [timerOpen, setTimerOpen] = useState(false);
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
-  const [theme, setTheme] = useTheme();
+  const [theme, setTheme] = useTheme(route?.name === 'write');
+  const [deleted, setDeleted] = useState<{ entry: Entry; failed: boolean } | null>(null);
+  // Reloads the lists after an entry is put back.
+  const [restored, setRestored] = useState(0);
   const timer = useWritingTimer();
   const update = useAppUpdate();
   const pageRef = useRef<HTMLTextAreaElement>(null);
@@ -89,6 +95,12 @@ export function App() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!deleted || deleted.failed) return;
+    const timeout = setTimeout(() => setDeleted(null), UNDO_FOR);
+    return () => clearTimeout(timeout);
+  }, [deleted]);
 
   const { clear: clearTimer } = timer;
   const clearTimerRef = useRef(clearTimer);
@@ -140,6 +152,23 @@ export function App() {
     else void from.session.finish().then((ok) => (ok ? home() : setLeaving(() => home)));
   };
 
+  const remove = async (session: EntrySession) => {
+    const entry = await session.discard();
+    setDeleted({ entry, failed: false });
+    back();
+  };
+
+  const putBack = async () => {
+    const { entry } = deleted!;
+    try {
+      await putEntry(entry);
+      setDeleted(null);
+      setRestored((n) => n + 1);
+    } catch {
+      setDeleted({ entry, failed: true });
+    }
+  };
+
   const write = (entry: Entry, options: { stored?: boolean; focus?: boolean; replace?: boolean }) => {
     const session = new EntrySession(entry, options.stored ?? false, store);
     const next: Route = { name: 'write', session };
@@ -153,25 +182,34 @@ export function App() {
     go(next, options.replace);
     const page = pageRef.current;
     if (options.focus !== false && page) {
-      page.focus();
+      // iOS would otherwise scroll the prompt out of sight to center the page.
+      page.focus({ preventScroll: !page.value });
       page.setSelectionRange(page.value.length, page.value.length);
     }
   };
 
   const nextPrompt = (categoryId: string | null): Prompt => {
-    const prompt = pickPrompt(categoryId, recentPrompts.current);
-    recentPrompts.current = rememberPrompt(recentPrompts.current, prompt.id);
+    const { prompt, shownIds } = drawPrompt(categoryId, recentPrompts.current);
+    recentPrompts.current = shownIds;
     void setSetting('recentPromptIds', recentPrompts.current).catch(() => {});
     return prompt;
   };
 
   if (!route) return null;
 
+  const undo = deleted && (
+    <UndoNote
+      text={deleted.failed ? 'That didn’t work. Try again?' : 'Entry deleted'}
+      onUndo={() => void putBack()}
+    />
+  );
+
   switch (route.name) {
     case 'home':
       return (
         <>
           <HomeScreen
+            key={restored}
             onStart={() => write(newEntry(), {})}
             onPrompt={() => go({ name: 'prompts' })}
             onContinue={(entry) => write(entry, { stored: true })}
@@ -183,6 +221,7 @@ export function App() {
             onSettings={() => go({ name: 'backups' })}
             onUpdate={update}
           />
+          {undo}
           {timerOpen && (
             <TimerDialog
               onClose={() => setTimerOpen(false)}
@@ -215,16 +254,21 @@ export function App() {
           onStay={() => setLeaving(null)}
           onLeaveAnyway={() => leaving?.()}
           onAnotherPrompt={nextPrompt}
+          onDelete={() => remove(route.session)}
         />
       );
     case 'entries':
       return (
-        <EntriesScreen
-          place={entriesPlace}
-          onOpen={(entry) => write(entry, { stored: true, focus: false })}
-          onStart={() => write(newEntry(), {})}
-          onBack={back}
-        />
+        <>
+          <EntriesScreen
+            key={restored}
+            place={entriesPlace}
+            onOpen={(entry) => write(entry, { stored: true, focus: false })}
+            onStart={() => write(newEntry(), {})}
+            onBack={back}
+          />
+          {undo}
+        </>
       );
     case 'backups':
       return <SettingsScreen theme={theme} onTheme={setTheme} onBack={back} />;

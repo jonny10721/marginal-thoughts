@@ -30,6 +30,7 @@ export class EntrySession {
   private savedVersion = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private saving: Promise<boolean> | null = null;
+  private discarded = false;
 
   constructor(
     public entry: Entry,
@@ -43,7 +44,7 @@ export class EntrySession {
   }
 
   get dirty() {
-    return this.version !== this.savedVersion && (this.stored || !isBlank(this.entry));
+    return !this.discarded && this.version !== this.savedVersion && (this.stored || !isBlank(this.entry));
   }
 
   update(patch: Partial<Entry>) {
@@ -67,6 +68,24 @@ export class EntrySession {
       this.store.stash(this.entry);
       void this.flush();
     }
+  }
+
+  /** Deletes the entry. Returns it so it can be put back. Throws if it's still stored. */
+  async discard(): Promise<Entry> {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.discarded = true;
+    try {
+      // A save already under way would bring the entry back.
+      await this.saving;
+      await this.store.remove(this.entry.id);
+    } catch (error) {
+      this.discarded = false;
+      throw error;
+    }
+    this.stored = false;
+    this.store.clearStash(this.entry.id);
+    return this.entry;
   }
 
   /** Saves before leaving, and tidies away a page left blank. */
