@@ -1,7 +1,8 @@
 import { PROMPTS } from '../data/prompts';
 import type { Prompt } from '../types';
 
-export const RECENT_LIMIT = 12;
+/** Below the smallest category's size, so a category always has something fresh. */
+export const RECENT_LIMIT = 40;
 
 /** Random, but skips recently shown prompts while the category has others. */
 export function pickPrompt(
@@ -10,7 +11,9 @@ export function pickPrompt(
   prompts: Prompt[] = PROMPTS,
   random: () => number = Math.random,
 ): Prompt {
-  const pool = categoryId ? prompts.filter((p) => p.categoryId === categoryId) : prompts;
+  const inCategory = prompts.filter((p) => p.categoryId === categoryId);
+  // An old entry can name a category that has since been removed.
+  const pool = inCategory.length ? inCategory : prompts;
   const fresh = pool.filter((p) => !recentIds.includes(p.id));
   // With everything seen recently, only rule out the last one shown.
   const last = recentIds[0];
