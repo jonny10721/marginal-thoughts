@@ -13,7 +13,6 @@ import {
   type MergePlan,
 } from '../lib/backup';
 import { friendlyDate } from '../lib/dates';
-import { IS_PREVIEW } from '../lib/platform';
 import type { Entry, ThemeChoice } from '../types';
 
 const THEMES: { value: ThemeChoice; label: string }[] = [
@@ -58,10 +57,6 @@ export function SettingsScreen({
 
   const backUp = async () => {
     if (!data) return;
-    if (IS_PREVIEW) {
-      setNotice({ kind: 'problem', text: 'Backups work in the real app, not in this preview.' });
-      return;
-    }
     const now = Date.now();
     const backup = createBackup(data.entries, { theme, recentPromptIds: data.recentPromptIds }, now);
     const file = new File([JSON.stringify(backup, null, 2)], backupFilename(now), {
