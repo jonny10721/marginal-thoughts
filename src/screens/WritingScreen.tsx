@@ -2,6 +2,7 @@ import { ArrowLeft, Pause, Play, Timer as TimerIcon, X } from 'lucide-react';
 import { useEffect, useReducer, useRef, useState, type RefObject } from 'react';
 import { TimerDialog } from '../components/TimerDialog';
 import { IconButton, Modal, PrimaryButton, QuietButton, TextButton } from '../components/ui';
+import { usePinToVisibleTop } from '../hooks/usePinToVisibleTop';
 import type { WritingTimer } from '../hooks/useWritingTimer';
 import { friendlyDate } from '../lib/dates';
 import { isBlank, promptFields } from '../lib/entry';
@@ -35,6 +36,8 @@ export function WritingScreen({
   const [promptOpen, setPromptOpen] = useState(true);
   const [choosingTime, setChoosingTime] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  usePinToVisibleTop(headerRef);
   const { entry, status } = session;
 
   useEffect(() => {
@@ -58,7 +61,10 @@ export function WritingScreen({
 
   return (
     <main className="sheet flex flex-col">
-      <header className="sticky top-0 z-10 -mr-3 -ml-3 bg-paper pt-[env(safe-area-inset-top)]">
+      <header
+        ref={headerRef}
+        className="sticky top-0 z-10 -mr-3 -ml-3 bg-paper pt-[env(safe-area-inset-top)]"
+      >
         <div className="flex items-center gap-1 py-1.5">
           <IconButton label="Back" onClick={onBack} {...keepKeyboard}>
             <ArrowLeft size={20} strokeWidth={1.5} aria-hidden />
