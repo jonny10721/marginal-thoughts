@@ -11,8 +11,9 @@ export function useWritingTimer() {
   useEffect(() => {
     if (!running) return;
     const update = () => {
-      setNow(Date.now());
-      setTimer((t) => t && tick(t, Date.now()));
+      const at = Date.now();
+      setNow(at);
+      setTimer((t) => t && tick(t, at));
     };
     const interval = setInterval(update, 250);
     // Correct at once on return, instead of showing a stale countdown.
@@ -23,16 +24,18 @@ export function useWritingTimer() {
     };
   }, [running]);
 
-  const set = (next: (t: Timer | null) => Timer | null) => {
-    setNow(Date.now());
-    setTimer(next);
+  // One clock reading for both, or a 3-minute timer can open at 3:01.
+  const set = (next: (t: Timer | null, at: number) => Timer | null) => {
+    const at = Date.now();
+    setNow(at);
+    setTimer((t) => next(t, at));
   };
 
   return {
     timer,
     now,
-    start: (minutes: number) => set(() => startTimer(minutes, Date.now())),
-    togglePause: () => set((t) => t && togglePause(t, Date.now())),
+    start: (minutes: number) => set((_, at) => startTimer(minutes, at)),
+    togglePause: () => set((t, at) => t && togglePause(t, at)),
     clear: () => set(() => null),
   };
 }
