@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Marginal Thoughts</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="A quiet place to think and write." />
+    <meta name="theme-color" content="#F7F4ED" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Marginal" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+    <script>
+      // Pick the theme before first paint so evenings don't start with a white flash.
+      // Keep in step with src/lib/theme.ts.
+      (function () {
+        var choice = null;
+        try { choice = localStorage.getItem('mt-theme'); } catch (e) {}
+        var hour = new Date().getHours();
+        var dark = choice === 'dark' || (choice !== 'light' &&
+          (matchMedia('(prefers-color-scheme: dark)').matches || hour >= 20 || hour < 7));
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        document.querySelector('meta[name=theme-color]').content = dark ? '#1F1C18' : '#F7F4ED';
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
