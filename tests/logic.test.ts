@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CATEGORIES } from '../src/data/promptCategories';
 import { PROMPTS } from '../src/data/prompts';
 import { displayTitle, newEntry, preview } from '../src/lib/entry';
-import { pickPrompt, rememberPrompt } from '../src/lib/promptSelection';
+import { pickPrompt, RECENT_LIMIT, rememberPrompt } from '../src/lib/promptSelection';
 import { isDark } from '../src/lib/theme';
 import { formatRemaining, remaining, startTimer, tick, togglePause } from '../src/lib/timer';
 
@@ -56,10 +56,16 @@ describe('titles', () => {
 });
 
 describe('prompts', () => {
-  it('has several in every category, with unique ids', () => {
+  it('has more in every category than it remembers, with no repeats or strays', () => {
     for (const c of CATEGORIES)
-      expect(PROMPTS.filter((p) => p.categoryId === c.id).length).toBeGreaterThan(2);
-    expect(new Set(PROMPTS.map((p) => p.id)).size).toBe(PROMPTS.length);
+      expect(PROMPTS.filter((p) => p.categoryId === c.id).length).toBeGreaterThan(RECENT_LIMIT);
+    const known = new Set(CATEGORIES.map((c) => c.id));
+    expect(PROMPTS.filter((p) => !known.has(p.categoryId))).toEqual([]);
+    expect(new Set(PROMPTS.map((p) => p.text)).size).toBe(PROMPTS.length);
+  });
+
+  it('still offers a prompt when the category no longer exists', () => {
+    expect(PROMPTS).toContain(pickPrompt('society', []));
   });
 
   it('never repeats back to back, and stays in the category', () => {
