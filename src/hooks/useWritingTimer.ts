@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useKeepAwake } from './useKeepAwake';
 import { startTimer, tick, togglePause, type Timer } from '../lib/timer';
 
 export type WritingTimer = ReturnType<typeof useWritingTimer>;
@@ -7,6 +8,7 @@ export function useWritingTimer() {
   const [timer, setTimer] = useState<Timer | null>(null);
   const [now, setNow] = useState(Date.now);
   const running = timer?.status === 'running';
+  useKeepAwake(running);
 
   useEffect(() => {
     if (!running) return;

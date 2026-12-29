@@ -6,7 +6,7 @@ import { displayTitle, matches, preview } from '../lib/entry';
 import type { Entry } from '../types';
 
 /** Where the reader was, kept while they look at an entry and come back. */
-export type EntriesPlace = { search: string; scrollY: number };
+export type EntriesPlace = { search: string; scrollY: number; lastRandomId?: string };
 
 export function EntriesScreen({
   place,
@@ -67,8 +67,21 @@ export function EntriesScreen({
               setSearch(e.target.value);
               place.current.search = e.target.value;
             }}
-            className="mb-2 min-h-11 w-full appearance-none rounded-none border-b border-line bg-transparent text-[17px] placeholder:text-muted"
+            className="min-h-11 w-full appearance-none rounded-none border-b border-line bg-transparent text-[17px] placeholder:text-muted"
           />
+          {entries.length > 1 && !search.trim() && (
+            <TextButton
+              className="mt-1 no-underline!"
+              onClick={() => {
+                const entry = pickOld(entries, place.current.lastRandomId);
+                place.current.lastRandomId = entry.id;
+                place.current.scrollY = window.scrollY;
+                onOpen(entry);
+              }}
+            >
+              Open an old one at random
+            </TextButton>
+          )}
           {shown!.length === 0 && (
             <p className="py-6 text-ink-soft">No entries mention “{search.trim()}”.</p>
           )}
@@ -122,6 +135,14 @@ export function EntriesScreen({
       )}
     </main>
   );
+}
+
+/** Any entry but today's and the last one opened this way, unless there are no others. */
+export function pickOld(entries: Entry[], lastId?: string, now = Date.now()): Entry {
+  const others = entries.filter((e) => e.id !== lastId);
+  const old = others.filter((e) => isoDay(e.createdAt) !== isoDay(now));
+  const from = old.length ? old : others;
+  return from[Math.floor(Math.random() * from.length)];
 }
 
 /** Expects newest first, and keeps that order. */

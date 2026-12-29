@@ -117,7 +117,7 @@ export function planMerge(current: Entry[], incoming: Entry[]): MergePlan {
 }
 
 /** 'shared' and 'downloaded' both mean the file was handed over; 'cancelled' means it wasn't. */
-export async function deliverBackup(file: File): Promise<'shared' | 'downloaded' | 'cancelled'> {
+export async function deliverFile(file: File): Promise<'shared' | 'downloaded' | 'cancelled'> {
   // The share sheet is the dependable way to reach Files from an iPhone web app.
   // On a computer an ordinary download is what people expect.
   const touch = window.matchMedia?.('(pointer: coarse)').matches;

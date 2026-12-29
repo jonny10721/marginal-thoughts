@@ -3,6 +3,9 @@ import { CATEGORIES } from '../src/data/promptCategories';
 import { PROMPTS } from '../src/data/prompts';
 import { displayTitle, matches, newEntry, preview } from '../src/lib/entry';
 import { drawPrompt } from '../src/lib/promptSelection';
+import { entriesToBackUp, REMIND_AT } from '../src/lib/backupReminder';
+import { readableExport } from '../src/lib/readable';
+import { pickOld } from '../src/screens/EntriesScreen';
 import { isDark } from '../src/lib/theme';
 import { formatRemaining, remaining, startTimer, tick, togglePause } from '../src/lib/timer';
 
@@ -103,4 +106,37 @@ describe('prompts', () => {
     expect(seen[size]).not.toBe(seen[size - 1]);
     expect(shown).toEqual([seen[size], 'gratitude-1']);
   });
+});
+
+describe('backup reminder', () => {
+  const entries = Array.from({ length: REMIND_AT }, (_, i) => newEntry(null, 100 + i));
+
+  it('waits for several entries, and counts only what the last backup missed', () => {
+    expect(entriesToBackUp(entries.slice(1), null, 0, 1000)).toBe(0);
+    expect(entriesToBackUp(entries, null, 0, 1000)).toBe(REMIND_AT);
+    expect(entriesToBackUp(entries, 100, 0, 1000)).toBe(0);
+  });
+
+  it('stays quiet while snoozed', () => {
+    expect(entriesToBackUp(entries, null, 1001, 1000)).toBe(0);
+    expect(entriesToBackUp(entries, null, 1000, 1000)).toBe(REMIND_AT);
+  });
+});
+
+it('exports oldest first, with titles and prompts', () => {
+  const text = readableExport([
+    { ...newEntry(null, Date.UTC(2026, 5, 2, 12)), title: 'Second', content: 'Two' },
+    {
+      ...newEntry({ id: 'x', categoryId: 'y', text: 'Is luck real?' }, Date.UTC(2025, 5, 2, 12)),
+      content: 'One',
+    },
+  ]);
+  expect(text).toMatch(/2025[^]*Prompt: Is luck real\?\n\nOne[^]*2026[^]*Second\n\nTwo\n$/);
+});
+
+it('opens an old entry at random, not the same one twice', () => {
+  const now = Date.UTC(2026, 5, 20, 12);
+  const [today, a, b] = [0, 5, 9].map((d) => newEntry(null, now - d * 86_400_000));
+  for (let i = 0; i < 20; i++) expect(pickOld([today, a, b], a.id, now)).toBe(b);
+  expect(pickOld([today, a], a.id, now)).toBe(today);
 });

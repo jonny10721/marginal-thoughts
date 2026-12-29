@@ -14,7 +14,9 @@ Safari and the Home Screen app keep separate storage, so writing done in one doe
 
 ## Backups
 
-**Settings → Save a backup** makes a JSON file, which on an iPhone goes through the share sheet (choose **Save to Files**). **Restore from a backup** only adds entries. It never replaces or removes one that is already on the device. Backups are plain text, not encrypted.
+**Settings → Save a backup** makes a JSON file, which on an iPhone goes through the share sheet (choose **Save to Files**). **Restore from a backup** only adds entries. It never replaces or removes one that is already on the device. Backups are plain text, not encrypted. Home mentions backups once five entries have changed since the last one.
+
+**Settings → Save as text** makes a readable copy of everything. It can't be restored, so it isn't a backup.
 
 ## Develop
 

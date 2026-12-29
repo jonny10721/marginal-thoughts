@@ -5,6 +5,8 @@ export type SettingsRecord = {
   /** Every prompt shown since its category last started over, newest first. */
   recentPromptIds: string[];
   lastBackupAt: number | null;
+  /** Home doesn't mention backups before this time. */
+  backupNoteSnoozedUntil: number;
 };
 
 interface Schema extends DBSchema {

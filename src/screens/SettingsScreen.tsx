@@ -6,19 +6,27 @@ import {
   BackupError,
   backupFilename,
   createBackup,
-  deliverBackup,
+  deliverFile,
   parseBackup,
   planMerge,
   type Backup,
   type MergePlan,
 } from '../lib/backup';
 import { friendlyDate } from '../lib/dates';
+import { readableExport, readableFilename } from '../lib/readable';
+import { readTextSize, storeTextSize, type TextSize } from '../lib/textSize';
 import type { Entry, ThemeChoice } from '../types';
 
 const THEMES: { value: ThemeChoice; label: string }[] = [
   { value: 'auto', label: 'Automatic' },
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
+];
+
+const TEXT_SIZES: { value: TextSize; label: string }[] = [
+  { value: 'small', label: 'Small' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'large', label: 'Large' },
 ];
 
 const count = (n: number) => `${n} ${n === 1 ? 'entry' : 'entries'}`;
@@ -38,6 +46,8 @@ export function SettingsScreen({
   const [data, setData] = useState<{ entries: Entry[]; recentPromptIds: string[] } | null>(null);
   const [lastBackupAt, setLastBackupAt] = useState<number | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [readableNotice, setReadableNotice] = useState<Notice | null>(null);
+  const [textSize, setTextSize] = useState(readTextSize);
   const [restoring, setRestoring] = useState<{ backup: Backup; plan: MergePlan } | null>(null);
 
   const load = async () => {
@@ -63,7 +73,7 @@ export function SettingsScreen({
       type: 'application/json',
     });
     try {
-      const result = await deliverBackup(file);
+      const result = await deliverFile(file);
       if (result === 'cancelled') return;
       setNotice({
         kind: 'ok',
@@ -76,6 +86,23 @@ export function SettingsScreen({
       await setSetting('lastBackupAt', now);
     } catch {
       setNotice({ kind: 'problem', text: 'The backup couldn’t be made. Please try again.' });
+    }
+  };
+
+  const saveReadable = async () => {
+    if (!data) return;
+    const file = new File([readableExport(data.entries)], readableFilename(), {
+      type: 'text/plain',
+    });
+    try {
+      const result = await deliverFile(file);
+      if (result === 'cancelled') return;
+      setReadableNotice({
+        kind: 'ok',
+        text: `${result === 'shared' ? 'Saved' : 'Downloaded'} ${count(data.entries.length)}.`,
+      });
+    } catch {
+      setReadableNotice({ kind: 'problem', text: 'The file couldn’t be made. Please try again.' });
     }
   };
 
@@ -139,44 +166,48 @@ export function SettingsScreen({
             />
           </label>
         </div>
-        {notice && (
-          <p
-            role={notice.kind === 'ok' ? 'status' : 'alert'}
-            className={`mt-4 ${notice.kind === 'ok' ? 'text-ink' : 'text-danger'}`}
-          >
-            {notice.text}
-          </p>
-        )}
+        {notice && <NoticeLine {...notice} />}
         <p className="mt-4">
           On an iPhone, choose Save to Files. Backups aren’t locked, so anyone who opens the file
           can read it.
         </p>
       </Section>
 
+      <Section title="A copy to read">
+        <p>
+          Everything you’ve written in one plain text file, oldest first, to read or print. It can’t
+          be restored into the app, so it doesn’t replace a backup.
+        </p>
+        <QuietButton
+          className="mt-4 disabled:opacity-40"
+          disabled={!data?.entries.length}
+          onClick={() => void saveReadable()}
+        >
+          Save as text
+        </QuietButton>
+        {readableNotice && <NoticeLine {...readableNotice} />}
+      </Section>
+
       <Section title="Appearance">
-        <fieldset>
-          <legend className="sr-only">Appearance</legend>
-          <div className="flex rounded-[3px] border border-line">
-            {THEMES.map(({ value, label }) => (
-              <label
-                key={value}
-                className="flex min-h-12 grow cursor-pointer items-center justify-center border-line text-ink not-first:border-l focus-within:outline-2 focus-within:outline-accent has-checked:bg-paper-deep has-checked:font-semibold"
-              >
-                <input
-                  type="radio"
-                  name="theme"
-                  className="sr-only"
-                  checked={theme === value}
-                  onChange={() => onTheme(value)}
-                />
-                {label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <Choice name="Appearance" options={THEMES} value={theme} onChange={onTheme} />
         <p className="mt-3">
           Automatic goes dark from 8 in the evening to 7 in the morning, and whenever your device is
           in dark mode.
+        </p>
+      </Section>
+
+      <Section title="Writing size">
+        <Choice
+          name="Writing size"
+          options={TEXT_SIZES}
+          value={textSize}
+          onChange={(size) => {
+            storeTextSize(size);
+            setTextSize(size);
+          }}
+        />
+        <p aria-hidden className="writing-text mt-4 leading-[1.7] text-ink">
+          This is how your writing will look.
         </p>
       </Section>
 
@@ -224,6 +255,52 @@ function RestoreDialog({
         <QuietButton onClick={onClose}>{nothing ? 'Close' : 'Cancel'}</QuietButton>
       </div>
     </Modal>
+  );
+}
+
+function NoticeLine({ kind, text }: Notice) {
+  return (
+    <p
+      role={kind === 'ok' ? 'status' : 'alert'}
+      className={`mt-4 ${kind === 'ok' ? 'text-ink' : 'text-danger'}`}
+    >
+      {text}
+    </p>
+  );
+}
+
+function Choice<T extends string>({
+  name,
+  options,
+  value,
+  onChange,
+}: {
+  name: string;
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <fieldset>
+      <legend className="sr-only">{name}</legend>
+      <div className="flex rounded-[3px] border border-line">
+        {options.map((option) => (
+          <label
+            key={option.value}
+            className="flex min-h-12 grow cursor-pointer items-center justify-center border-line text-ink not-first:border-l focus-within:outline-2 focus-within:outline-accent has-checked:bg-paper-deep has-checked:font-semibold"
+          >
+            <input
+              type="radio"
+              name={name}
+              className="sr-only"
+              checked={value === option.value}
+              onChange={() => onChange(option.value)}
+            />
+            {option.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 

@@ -24,6 +24,7 @@ import { usePinToVisibleTop } from '../hooks/usePinToVisibleTop';
 import type { WritingTimer } from '../hooks/useWritingTimer';
 import { dateline, timeOfDay } from '../lib/dates';
 import { isBlank, promptFields } from '../lib/entry';
+import { entryText } from '../lib/readable';
 import type { EntrySession } from '../lib/entrySession';
 import { formatRemaining, fractionLeft, remaining } from '../lib/timer';
 import type { Entry, Prompt } from '../types';
@@ -63,6 +64,7 @@ export function WritingScreen({
   const [removedPrompt, setRemovedPrompt] = useState<EntryPrompt | null>(null);
   const [titleOpen, setTitleOpen] = useState(session.entry.title !== null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [note, setNote] = useState('');
   const [deleteFailed, setDeleteFailed] = useState(false);
   const [choosingTime, setChoosingTime] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -85,6 +87,23 @@ export function WritingScreen({
       window.removeEventListener('beforeunload', onUnload);
     };
   }, [session]);
+
+  useEffect(() => {
+    if (!note) return;
+    const timeout = setTimeout(() => setNote(''), 3000);
+    return () => clearTimeout(timeout);
+  }, [note]);
+
+  const copy = () =>
+    navigator.clipboard.writeText(entryText(session.entry)).then(
+      () => setNote('Copied'),
+      () => setNote('Couldn’t copy'),
+    );
+  const share = () =>
+    navigator.share({ text: entryText(session.entry) }).catch((error: unknown) => {
+      // Closing the share sheet also lands here, and needs no message.
+      if (!(error instanceof DOMException && error.name === 'AbortError')) setNote('Couldn’t share');
+    });
 
   useEffect(() => {
     if (!removedPrompt) return;
@@ -110,8 +129,8 @@ export function WritingScreen({
             <ArrowLeft size={20} strokeWidth={1.5} aria-hidden />
           </IconButton>
           <span className="grow truncate text-[13px] text-muted">
-            {status === 'saving' && 'Saving…'}
-            {status === 'saved' && 'Saved'}
+            {note && <span role="status">{note}</span>}
+            {!note && ((status === 'saving' && 'Saving…') || (status === 'saved' && 'Saved'))}
           </span>
           {hasPrompt && !promptOpen && (
             <TextButton
@@ -164,6 +183,26 @@ export function WritingScreen({
                 Remove the prompt
               </MenuItem>
             )}
+            {'share' in navigator && (
+              <MenuItem
+                disabled={isBlank(entry)}
+                onClick={() => {
+                  setMenuOpen(false);
+                  void share();
+                }}
+              >
+                Share this entry
+              </MenuItem>
+            )}
+            <MenuItem
+              disabled={isBlank(entry)}
+              onClick={() => {
+                setMenuOpen(false);
+                void copy();
+              }}
+            >
+              Copy the text
+            </MenuItem>
             <MenuItem
               className="text-danger!"
               disabled={!session.isStored}
@@ -240,7 +279,7 @@ export function WritingScreen({
 
       {hasPrompt && promptOpen && (
         <section aria-label="Prompt" className="mt-1 mb-2">
-          <p className="font-serif text-[19px] leading-snug text-ink-soft italic">{promptText}</p>
+          <p className="writing-text leading-snug text-ink-soft italic">{promptText}</p>
         </section>
       )}
       {!hasPrompt && removedPrompt && (
@@ -274,14 +313,14 @@ export function WritingScreen({
               focusPage();
             }
           }}
-          className="writing mt-1 w-full bg-transparent py-1.5 font-serif text-[17px] font-semibold placeholder:font-normal placeholder:text-muted"
+          className="writing mt-1 w-full bg-transparent writing-text py-1.5 font-semibold placeholder:font-normal placeholder:text-muted"
         />
       )}
 
       {/* The writing box is only as tall as its text, because iOS scrolls a taller
           one up behind the keyboard. The paper below it still takes a tap. */}
       <div
-        className="grow-page cursor-text font-serif text-[19px] leading-[1.7]"
+        className="grow-page writing-text cursor-text leading-[1.7]"
         onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}
         onClick={(e) => {
           const page = pageRef.current;
@@ -443,9 +482,8 @@ function CopyButton({ session }: { session: EntrySession }) {
     <TextButton
       {...keepKeyboard}
       onClick={async () => {
-        const { title, content } = session.entry;
         try {
-          await navigator.clipboard.writeText([title, content].filter(Boolean).join('\n\n'));
+          await navigator.clipboard.writeText(entryText(session.entry));
           setLabel('Copied');
         } catch {
           setLabel('Couldn’t copy. Select the text instead.');
