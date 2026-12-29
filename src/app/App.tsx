@@ -214,7 +214,7 @@ export function App() {
             onPrompt={() => go({ name: 'prompts' })}
             onContinue={(entry) => write(entry, { stored: true })}
             onEntries={() => {
-              entriesPlace.current = { search: '', scrollY: 0 };
+              entriesPlace.current = { ...entriesPlace.current, search: '', scrollY: 0 };
               go({ name: 'entries' });
             }}
             onTimer={() => setTimerOpen(true)}

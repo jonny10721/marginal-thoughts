@@ -1,7 +1,9 @@
 import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { IconButton, PrimaryButton, QuietButton, TextButton } from '../components/ui';
-import { latestEntrySince } from '../db/entries';
+import { latestEntrySince, listEntries } from '../db/entries';
+import { getSetting, setSetting } from '../db/settings';
+import { entriesToBackUp, SNOOZE_FOR } from '../lib/backupReminder';
 import { opening } from '../lib/entry';
 import { shouldSuggestInstall } from '../lib/platform';
 import type { Entry } from '../types';
@@ -59,6 +61,10 @@ export function HomeScreen(props: {
         </div>
       </div>
 
+      {/* Also keeps its height, for the same reason. */}
+      <div className="h-11">
+        <BackupNote onOpen={props.onSettings} />
+      </div>
       <nav className="flex flex-wrap gap-x-6" aria-label="More">
         <TextButton className="no-underline!" onClick={props.onEntries}>My entries</TextButton>
         <TextButton className="no-underline!" onClick={props.onTimer}>Writing timer</TextButton>
@@ -68,6 +74,36 @@ export function HomeScreen(props: {
         )}
       </nav>
     </main>
+  );
+}
+
+function BackupNote({ onOpen }: { onOpen: () => void }) {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    Promise.all([listEntries(), getSetting('lastBackupAt'), getSetting('backupNoteSnoozedUntil')])
+      .then(([entries, last, snoozed]) => setCount(entriesToBackUp(entries, last, snoozed)))
+      .catch(() => {});
+  }, []);
+  if (!count) return null;
+  return (
+    <div className="flex items-center text-[15px] text-ink-soft">
+      <button
+        type="button"
+        className="min-h-11 text-left font-serif italic active:text-ink"
+        onClick={onOpen}
+      >
+        {count} entries aren’t backed up yet
+      </button>
+      <IconButton
+        label="Not now"
+        onClick={() => {
+          setCount(0);
+          void setSetting('backupNoteSnoozedUntil', Date.now() + SNOOZE_FOR).catch(() => {});
+        }}
+      >
+        <X size={16} strokeWidth={1.5} aria-hidden />
+      </IconButton>
+    </div>
   );
 }
 

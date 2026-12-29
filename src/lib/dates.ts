@@ -26,6 +26,15 @@ export function dateline(at: number, now = Date.now()): string {
   });
 }
 
+/** Complete on its own, for a file that may be read years from now. */
+export const fullDate = (at: number) =>
+  `${new Date(at).toLocaleDateString(undefined, {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  })}, ${timeOfDay(at)}`;
+
 export function monthName(at: number, now = Date.now()): string {
   const date = new Date(at);
   return date.toLocaleDateString(undefined, {
